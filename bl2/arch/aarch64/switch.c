@@ -45,7 +45,7 @@ struct task *create_user_context(void) {
 	t->asp=asp;
 	asp->ref=1;
 	asp->id=allocate_as_id();
-	asp->mmap_vaddr=0x1000000;
+	asp->mmap_vaddr=USER_MMAP_BASE;
 	asp->brk=0x1000000;
 
 	if (asp->id<0)  {

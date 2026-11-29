@@ -1,5 +1,5 @@
 OUTPUT_ARCH(aarch64)
-ENTRY(_start)
+ENTRY(c_start)
 SECTIONS
 {
         /* ========================================================

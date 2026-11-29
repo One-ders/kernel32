@@ -146,7 +146,7 @@ static int fb_control(struct device_handle *dh,
 			memcpy(arg, &fi->fix,sizeof(fi->fix));
 			return 0;
 		case IO_MMAP:
-			return (((unsigned long int)fi->screen_base)&~0xa0000000)+((unsigned long)arg);
+			return fi->fix.smem_start + ((unsigned long)arg);
 		default:
 			if (!fi->fbops->fb_ioctl) return -EINVAL;
 			return fi->fbops->fb_ioctl(fi, cmd,(long unsigned int) arg);

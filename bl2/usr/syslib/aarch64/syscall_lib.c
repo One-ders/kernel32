@@ -85,7 +85,13 @@ struct task_create_args {
 /*
  * Inline assembler helper directive: call SVC with the given immediate
  */
-#define svc(code) asm volatile ("svc %[immediate]\n\t"::[immediate] "I" (code))
+//#define svc(code) asm volatile ("svc %[immediate]\n\t"::[immediate] "I" (code))
+#define svc(code) do { \
+        register long _svc_rc asm("x0"); \
+        asm volatile ("svc %[immediate]\n\t" : "+r"(_svc_rc) : [immediate] "I" (code) : "memory"); \
+} while (0)
+
+
 
 /*
  * Use a normal C function, the compiler will make sure that this is going

@@ -19,7 +19,7 @@ static int clearScreen() {
         x = 0; y = 0;
 	for (y = 0; y < 272; y++) {
 		for (x = 0; x < 480; x++) {
-			location = 
+			location =
 			(x+0) * (vinfo.bits_per_pixel/8) +
 			(y+0) * finfo.line_length;
 
@@ -44,9 +44,10 @@ int main(int argc, char **argv) {
 	unsigned int screensize;
 
 	setlinebuf(stdout);
+
 #if 0
 	printf("in main, got %d args, address of argv is %x\n", argc, argv);
-	
+
 	while(i<argc) {
 		printf("%d: %s\n", i, argv[i]);
 		i++;
@@ -71,7 +72,6 @@ int main(int argc, char **argv) {
 		exit(-1);
 	}
 
-	printf("argc is %d, optind is %d\n", argc,optind);
 	fname=argv[optind];
 
 	if (fname) {
@@ -95,17 +95,14 @@ int main(int argc, char **argv) {
 		exit(1);
 	}
 
-	printf("xoffset = %d, yoffset = %d\n", vinfo.xoffset, vinfo.yoffset);
-
 	screensize = vinfo.xres_virtual * vinfo.yres_virtual * (vinfo.bits_per_pixel / 8);
 
 	fbp=(char *)io_mmap(0,screensize, PROT_READ|PROT_WRITE, MAP_SHARED, fb_fd, 0);
 
 	if (!fbp) {
-		printf("could not get vscreeninfo\n");
+		printf("fb.c io_mmap failed returned 0\n");
 		exit(1);
 	}
-
 
 	if (cs) {
 		clearScreen();
@@ -113,18 +110,41 @@ int main(int argc, char **argv) {
 
 	if (fname) {
 		int offs=0;
+		unsigned int buf[1024];
+		int need_conv=(vinfo.bits_per_pixel==32) &&
+				(vinfo.red.offset !=16 ||
+				vinfo.green.offset != 8 ||
+				vinfo.blue.offset != 0);
+
 		fd=open(fname,O_RDONLY);
+
 		if (fd<0) {
 			printf("could not open file: %s\n", fname);
 			goto out;
 		}
 
 		while(1) {
-			int rc=read(fd,fbp+offs,4096);
-//			printf("read %d bytes\n", rc);
+			int rc=read(fd,need_conv?(void *)buf:(void *)fbp+offs,4096);
 			if (rc!=4096) {
 				break;
 			}
+			if (need_conv) {
+				int pixels = rc / 4;
+				unsigned int *dst = (unsigned int *)(fbp + offs);
+				for (int p = 0; p < pixels; p++) {
+					unsigned int px = buf[p];
+					unsigned int a = (px >> 24) & 0xFF;
+					unsigned int r = (px >> 16) & 0xFF;
+					unsigned int g = (px >> 8)  & 0xFF;
+					unsigned int b =  px        & 0xFF;
+
+					dst[p] = (a << vinfo.transp.offset) |
+					         (r << vinfo.red.offset)    |
+					         (g << vinfo.green.offset)  |
+					         (b << vinfo.blue.offset);
+				}
+			}
+
 			offs+=4096;
 		}
 	}

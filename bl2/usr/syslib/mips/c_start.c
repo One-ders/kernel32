@@ -9,15 +9,22 @@ extern unsigned long int __bss_start__;
 extern unsigned long int __bss_end__;
 extern int main(int argc, char **argv);
 
+#if !defined(IN_KERNEL) && defined(__aarch64__)
+static char stdout_buf[1024];
+#endif
+
 void c_start(int argc, char **argv) {
 	unsigned long int size=((unsigned long int)&__bss_end__)-
 				((unsigned long int)&__bss_start__);
-#ifdef MMU
+#ifdef IN_KERNEL
+	main(1,((void *)0x3f000));
+#else
 	sbrk(size);
 	memset(&__bss_start__,0,size);
+#ifdef __arch64__
+	setvbuf(stdout, stdout_buf, _IOLBF, sizeof(stdout_buf));
+#endif
 	main(argc,argv);
-#else
-	main(1,((void *)0x3f000));
 #endif
 	exit(0);
 	while(1);

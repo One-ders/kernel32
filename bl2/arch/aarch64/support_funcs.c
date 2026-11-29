@@ -11,7 +11,8 @@
 #include "syscall.h.in" // musl linux syscalls
 
 //#include <system_params.h>
-int map_page(unsigned long *pgd, unsigned long vaddr, unsigned long phys_addr, unsigned long flags);
+extern int map_page(unsigned long *pgd, unsigned long vaddr, unsigned long phys_addr, unsigned long flags);
+extern void switch_user_asp(struct address_space  *);
 
 static int lnx_sys_map(unsigned int lnx_scall) {
 
@@ -284,7 +285,19 @@ int setup_return_stack(struct task *t, void *stackp_v,
 	v_stack=v_stack&(~0xfUL);   // stack aligned at 8, missaligned long longs give ugly printouts
 	argv_new=(char **)v_stack;
 
+	struct address_space *saved_asp = current->asp;
+	if (t->asp != saved_asp) {
+		current->asp = t->asp;
+		switch_user_asp(t->asp);
+	}
 
+	copy_arguments(argv_new, argv, args_storage, nr_args);
+	argv_new[nr_args] = 0;
+
+	if (t->asp != saved_asp) {
+		current->asp = saved_asp;
+		switch_user_asp(saved_asp);
+	}
 
 	stackp[0]=(unsigned long int)nr_args;    // x0
 	stackp[1]=(unsigned long int)argv_new;    // x1
@@ -358,7 +371,8 @@ void handle_trap(void *sp, unsigned long esr, unsigned long elr, unsigned long s
 			}
 
 			io_setpolled(1);
-			sys_printf("Data abort: far=%lx esr=%lx elr=%lx\n", far, esr, elr);
+			sys_printf("Data abort: far=%lx esr=%lx elr=%lx lr=%lx\n",
+					far, esr, elr, ((unsigned long *)sp)[30]);
 			while (1);
 		}
 
@@ -409,16 +423,6 @@ int sys_udelay(unsigned int usec) {
 
 int sys_mdelay(unsigned int msec) {
 	sys_udelay(msec*1000);
-	return 0;
-}
-
-int mapmem(struct task *t, unsigned long int vaddr, unsigned long int paddr, unsigned int attr) {
-	if (vaddr!=paddr)
-		return -1;
-	return 0;
-}
-
-unsigned long int get_mmap_vaddr(struct task *current, unsigned int size) {
 	return 0;
 }
 

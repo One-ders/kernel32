@@ -1,8 +1,10 @@
 #include <page.h>
 
-#define VA_START                        0xffff000000000000
+#define VA_START                        0xffff000000000000UL
 
 #define PHYS_MEMORY_SIZE                0x40000000UL
+#define GPU_MEM_BASE			0x3B000000UL
+#define USER_MMAP_BASE  		0x40000000UL
 
 #if 0
 #define PAGE_MASK                       0xfffffffffffff000
@@ -28,6 +30,7 @@
 #define PG_DIR_SIZE                     (3 * PAGE_SIZE)
 
 #define KV2P(a) (((unsigned long int)a)&0x7fffffffL)
+#define P2KV(a) (((unsigned long int)a) | VA_START)
 
 #define PT_TABLE        0x3UL
 #define PT_PAGE         0x3UL

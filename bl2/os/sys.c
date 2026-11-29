@@ -198,7 +198,7 @@ void SysTick_Handler(void) {
 		struct task **tprevp=&task_cemetery;
 		while(t) {
 			struct task *next;
-			sys_printf("found task: %s in cemetery\n", t->name);
+//			sys_printf("found task: %s in cemetery\n", t->name);
 			next=t->next;
 			if (t->sp!=0) {
 				struct task *ttask=t;
@@ -285,7 +285,7 @@ int get_user_fd(struct address_space *asp, struct driver *d, struct device_handl
 	return -1;
 }
 
-
+#if 0
 int close_drivers(struct task *t) {
 	struct user_fd *fdl=t->asp->fd_list;
 
@@ -299,6 +299,41 @@ int close_drivers(struct task *t) {
 	}
 	return 0;
 }
+#endif
+
+int close_drivers(struct task *t) {
+	if (!t || !t->asp) return 0;
+
+	/* Stäng alla öppna fildeskriptorer i fd_tab */
+	for (int i = 0; i < FDTAB_SIZE; i++) {
+		struct user_fd *ufd = &t->asp->fd_tab[i];
+		if (ufd->driver) {
+			if (ufd->driver->ops && ufd->driver->ops->close) {
+				ufd->driver->ops->close(ufd->dev_handle);
+			}
+			ufd->driver = 0;
+			ufd->dev_handle = 0;
+			ufd->flags = 0;
+			ufd->next = 0;
+		}
+	}
+
+	/* Behåll bakåtkompatibilitet med fd_list */
+	struct user_fd *fdl = t->asp->fd_list;
+	t->asp->fd_list = 0;
+	while (fdl) {
+		struct user_fd *fdlnext = fdl->next;
+		if (fdl->driver && fdl->driver->ops && fdl->driver->ops->close) {
+			fdl->driver->ops->close(fdl->dev_handle);
+		}
+		fdl->driver = 0;
+		fdl->next = 0;
+		fdl = fdlnext;
+	}
+
+	return 0;
+}
+
 
 int detach_driver_fd(struct user_fd *fd) {
 	struct user_fd *fdl=current->asp->fd_list;
@@ -1188,8 +1223,8 @@ static int io_mmap(unsigned long int *svc_sp) {
 	driver=current->asp->fd_tab[fd].driver;
 	dh=current->asp->fd_tab[fd].dev_handle;
 
-	sys_printf("IO_MMAP: addr=%x, len=%d, prot=%d, flags=%d, fd=%d, offset=%d\n",
-				addr,len,prot,flags,fd,offset);
+//	sys_printf("IO_MMAP: addr=%x, len=%d, prot=%d, flags=%d, fd=%d, offset=%d\n",
+//				addr,len,prot,flags,fd,offset);
 	if (!driver) {
 		set_svc_ret(svc_sp,0);
 		return 0;
@@ -1198,8 +1233,10 @@ static int io_mmap(unsigned long int *svc_sp) {
 	paddr=driver->ops->control(dh,IO_MMAP,(void *)offset,len);
 	vaddr=get_mmap_vaddr(current,len);
 
-	sys_printf("IO_MMAP: need %d pages, vaddr %x, paddr %x\n", npages, vaddr, paddr);
-			start_vaddr=vaddr;
+//	sys_printf("IO_MMAP: need %d pages, vaddr %x, paddr %x\n", npages, vaddr, paddr);
+
+	start_vaddr=vaddr;
+
 	for(i=0;i<npages;i++) {
 		rc=mapmem(current,vaddr,paddr, MAP_NO_CACHE | MAP_WRITE);
 		if (rc<0) {

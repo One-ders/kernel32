@@ -1,15 +1,18 @@
 
 USR_LIB=$(OBJ)/usr/syslib
 
-all: $(USR_LIB) $(USR_LIB)/start.o $(USR_LIB)/syscall_lib.o
+all: $(USR_LIB) $(USR_LIB)/start.o $(USR_LIB)/c_start.o $(USR_LIB)/syscall_lib.o
 
 $(USR_LIB):
-	mkdir $@
+	mkdir -p $@
 
 $(USR_LIB)/syscall_lib.o: $(USR_LIB)/aarch64/syscall_lib.o
 	cp $^ $@
 
 $(USR_LIB)/start.o: $(USR_LIB)/aarch64/start.o
+	cp $^ $@
+
+$(USR_LIB)/c_start.o: $(USR_LIB)/aarch64/c_start.o
 	cp $^ $@
 
 %.o: %.c

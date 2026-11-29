@@ -98,7 +98,7 @@ int load_init(struct task *t,unsigned long int *entry_vaddr) {
 	}
 
 	t->asp->brk=0x1000000;
-	t->asp->mmap_vaddr=0x1000000;
+	t->asp->mmap_vaddr=USER_MMAP_BASE;
 	asp_save=current->asp;
 	current->asp=t->asp; 	/* repoint page table directory while loading */
 	switch_user_asp(t->asp);
@@ -144,7 +144,7 @@ int load_binary(char *path, unsigned long int *entry_vaddr) {
 	}
 
 	current->asp->brk=0x1000000;
-	current->asp->mmap_vaddr=0x1000000;
+	current->asp->mmap_vaddr=USER_MMAP_BASE;
 
 //	switch_user_asp(t->asp);
 

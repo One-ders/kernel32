@@ -5,6 +5,7 @@
 #include "sys_const.h"
 #include "dtb.h"
 #include <devices.h>
+#include "mmu.h"
 
 static unsigned long free_page_map[SDRAM_SIZE/(PAGE_SIZE*8*sizeof(unsigned long))]
 ;
@@ -343,7 +344,9 @@ int free_asp_pages(struct address_space *asp) {
 
 //					sys_printf("put page  [%x:%x:%x:%x] VA 0x%lx -> PA 0x%lx (flags 0x%lx)\n",
 //						pgd_ix, pud_ix, pmd_ix, pte_ix, va, pa, flags);
-					put_page((void *)pa);
+					if (pa < GPU_MEM_BASE) {
+						put_page((void *)pa);
+					}
 				}
 //				sys_printf("free pte table page at 0x%lx\n", pte);
 				put_page(pte);
@@ -361,7 +364,86 @@ int free_asp_pages(struct address_space *asp) {
         return 0;
 }
 
+int mapmem(struct task *t, unsigned long int vaddr, unsigned long int paddr, unsigned int attr) {
+	if (!t || !t->asp || !t->asp->pgd) {
+		return -1;
+	}
 
+	unsigned long flags = PT_PAGE | PT_AF | PT_SH_INNER | PT_NG | PT_PXN | PT_UXN;
+
+	if (attr & MAP_WRITE) {
+		flags |= PT_AP_RW_EL0;
+	} else {
+		flags |= PT_AP_RO_EL0;
+	}
+
+	if (attr & MAP_NO_CACHE) {
+		flags |= PT_ATTR_NORMAL_NC;
+	} else {
+		flags |= PT_ATTR_NORMAL;
+	}
+
+	int rc = map_page(t->asp->pgd, vaddr, paddr, flags);
+	if (rc == 0 && t == current) {
+		asm volatile("dsb ishst\n tlbi vmalle1\n dsb ish\n isb\n" ::: "memory");
+//		flush_tlb_asid(t->asp->id);
+	}
+	return rc;
+}
+
+int unmapmem(struct task *t, unsigned long int vaddr) {
+	if (!t || !t->asp || !t->asp->pgd) {
+		return -1;
+	}
+
+	unsigned long *pgd = t->asp->pgd;
+	unsigned long pgd_idx = (vaddr >> 39) & 0x1ffUL;
+	if (!(pgd[pgd_idx] & 1UL)) return 0;
+
+	unsigned long *pud = (unsigned long *)(VA_START + (pgd[pgd_idx] & 0x0000fffffffff000UL));
+	unsigned long pud_idx = (vaddr >> 30) & 0x1ffUL;
+	if (!(pud[pud_idx] & 1UL)) return 0;
+
+	unsigned long *pmd = (unsigned long *)(VA_START + (pud[pud_idx] & 0x0000fffffffff000UL));
+	unsigned long pmd_idx = (vaddr >> 21) & 0x1ffUL;
+	if (!(pmd[pmd_idx] & 1UL)) return 0;
+
+	unsigned long *pte = (unsigned long *)(VA_START + (pmd[pmd_idx] & 0x0000fffffffff000UL));
+	unsigned long pte_idx = (vaddr >> 12) & 0x1ffUL;
+
+	if (pte[pte_idx] & 1UL) {
+		unsigned long pa = pte[pte_idx] & 0x0000fffffffff000UL;
+		pte[pte_idx] = 0;
+
+		/* Om det inte är enhets-/GPU-minne utan vanligt allokerat RAM kan det släppas */
+		if (pa < GPU_MEM_BASE) {
+			/* Om du framöver stödjer anonym mmap av RAM: put_page((void *)P2KV(pa)); */
+		}
+
+		if (t == current) {
+			asm volatile("dsb ishst\n tlbi vmalle1\n dsb ish\n isb\n" ::: "memory");
+		}
+	}
+
+	return 0;
+}
+
+
+unsigned long int get_mmap_vaddr(struct task *t, unsigned int size) {
+	if (!t || !t->asp) {
+		return 0;
+	}
+
+	if (t->asp->mmap_vaddr == 0) {
+		t->asp->mmap_vaddr = USER_MMAP_BASE;
+	}
+
+	unsigned long int vaddr = t->asp->mmap_vaddr;
+	unsigned long int aligned_size = (size + PAGE_SIZE - 1) & PAGE_MASK;
+	t->asp->mmap_vaddr += aligned_size;
+
+	return vaddr;
+}
 
 int dump_tlb(void) {
 	return 0;

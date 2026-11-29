@@ -3,10 +3,6 @@
 #include "string.h"
 #include <mmu.h>
 
-int unmapmem(struct task *t, unsigned long int vaddr) {
-	return 0;
-}
-
 int count_shared_pages() {
 	return 0;
 }
