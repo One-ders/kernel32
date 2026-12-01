@@ -150,7 +150,7 @@ int uart_irq_handler(int irq_num, void *dum) {
 //ud->regs->ulsr & (UART_LSR_TDRQ | UART_LSR_TEMP
 	while (ud->regs->mu_lsr_reg&AUX_MU_LSR_REG_TX_EMPTY) {
 		if (ud->tx_in-ud->tx_out) {
-                	if (usart_putc_fnc==usart_putc) {
+                	if (uart_putc_fnc==uart_putc) {
 				ud->regs->mu_io_reg=ud->tx_buf[IX(ud->tx_out)];
 				ud->tx_out++;
 				if ((ud->tx_in-ud->tx_out)==0) {
@@ -411,7 +411,7 @@ static struct driver_ops uart_ops = {
 };
 
 static struct driver uart1 = {
-	"usart1",
+	"uart1",
 	&uart_data0,
 	&uart_ops,
 };

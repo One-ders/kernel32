@@ -18,12 +18,6 @@ _start:
 1:	wfi
 	b       1b
 2:	// We're on the main core!
-	ldr	x0,=SCTLR_VALUE_MMU_DISABLED
-	msr	sctlr_el1,x0
-
-	// set top of stack just before our code (stack grows to a lower address per AAPCS64)
-//	ldr     x1, =_start
-//	ldr     x1, =0x400000
 
 	// get current EL
 	mrs     x0, CurrentEL
@@ -52,7 +46,6 @@ _start:
 5:	cmp     x0, #4      // 0b0100 is el1
 	beq     5f
 	## Setup EL2
-//	msr     sp_el1, x1
 	// enable CNTP for EL1
 	mrs     x0, cnthctl_el2
 	orr     x0, x0, #3  	// EL1PCEN || EL1PCTEN
@@ -68,9 +61,6 @@ _start:
 	mov     x3, #0x0800
 	movk    x3, #0x30d0, lsl #16
 	msr     sctlr_el1, x3
-//	// set up exception handlers
-//	ldr     x3, =_vectors
-//	msr     vbar_el1, x3
 	// change execution level to EL1
 	mov     x3, #0x3c5 // EL1h(5), !I&F (0xc0), !D&A (0x300)
 	msr     spsr_el2, x3
@@ -81,9 +71,7 @@ _start:
 
 	// handle EL1
 5:
-//	mov     sp, x1
-
-#	// Clean the BSS section
+	// Clean the BSS section
 	adr	x0,__bss_start__   // Start address
 	adr	x1,__bss_end__
 	bl	_mclr
@@ -105,26 +93,28 @@ _start:
 	adrp	x0, pg_dir
 	msr	ttbr1_el1, x0
 
-	ldr	x0,=(TCR_T0SZ | TCR_T1SZ | TCR_TG0_4K | TCR_TG1_4K)
-	msr	tcr_el1,x0
+	// Sätt TCR_EL1: 40-bit IPS (2<<32), WB Cacheable för page walker (IRGN=1, ORGN=1), Non-shareable (SH=0)
+	ldr	x0, =TCR_VALUE
+	msr	tcr_el1, x0
 
-	ldr	x0,=(MT_DEVICE_nGnRnE_FLAGS<<(8*MT_DEVICE_nGnRnE)) | \
-		(MT_NORMAL_NC_FLAGS<<(8*MT_NORMAL_NC)) | \
-		(MT_NORMAL_FLAGS<<(8*MT_NORMAL))
-	msr	mair_el1,x0
+	ldr	x0, =MAIR_VALUE
+	msr	mair_el1, x0
 
-//	ldr	x1,=arch_fixups
+	tlbi	vmalle1
+	dsb	sy
+	isb
+	ic	iallu
+	dsb	sy
+	isb
 
 	mrs	x0, sctlr_el1
 	orr	x0, x0, #SCTLR_MMU_ENABLED
 	orr	x0, x0, #SCTLR_I_CACHE_ENABLED
 	orr	x0, x0, #SCTLR_D_CACHE_ENABLED
-	msr	sctlr_el1,x0
+	msr	sctlr_el1, x0
 	isb
 
-//	blr	x1
-
-	ldr	x1,=high_entry
+	ldr	x1, =high_entry
 	br	x1
 
 high_entry:
@@ -145,10 +135,6 @@ high_entry:
 	ldr	x1,=start_up
 	br	x1
 
-
-//	//	setup the mini uart
-	// Jump to our main() routine in C (make sure it doesn't return)
-//	bl      start_up
 	// In case it does return, halt the master core too
 	b       1b
 
@@ -280,157 +266,3 @@ do_switch:
 	str     w1, [sp, #272]          // spara irq_lev i ramen (word 34)
 	b kernel_exit
 
-
-
-
-#if 0
-.balign	2048
-_vectors:
-	// Exception from the current EL while using SP_EL0
-	// synchronous  @ 0x0000
-	b	_handle_trap
-
-#	mov     x0, #0
-#	mrs     x1, esr_el1
-#	mrs     x2, elr_el1
-#	mrs     x3, spsr_el1
-#	mrs     x4, far_el1
-#	mrs     x5, sctlr_el1
-#	b       exc_handler
-
-.balign  0x80
-	// IRQ	@ 0x0080
-	b	_interrupt_entry
-
-.balign  0x80
-	// FIQ @ 0x0100
-	mov     x0, #2
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	b       exc_handler
-
-.balign	0x80
-	// SError @ 0x0180
-	mov     x0, #3
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	b       exc_handler
-
-.balign	0x80
-	// Exception from the current EL while using SP_ELx
-	// synchronous @ 0x0200
-	b	_handle_trap2
-#	mov     x0, #0
-#	mrs     x1, esr_el1
-#	mrs     x2, elr_el1
-#	mrs     x3, spsr_el1
-#	mrs     x4, far_el1
-#	mrs     x5, sctlr_el1
-#	b       exc_handler
-
-.balign  0x80
-	// IRQ @ 0x0280
-	b	_interrupt_entry_2
-
-.balign  0x80
-	// FIQ @ 0x0300
-	mov     x0, #2
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	b       exc_handler
-
-.balign	0x80
-	// SError @ 0x0380
-	mov     x0, #3
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	b       exc_handler
-
-.balign	0x80
-	// Exception from a lower EL and at least one lower EL is AArch64
-	// synchronous @ 0x0400
-	mov     x0, #0
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	mrs     x5, sctlr_el1
-	b       exc_handler
-
-.balign  0x80
-	// IRQ @ 0x480
-#	b	_interrupt_entry
-	mov     x0, #1
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	mrs     x5, sctlr_el1
-	b       exc_handler
-
-.balign  0x80
-	// FIQ @ 0x0500
-	mov     x0, #2
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	b       exc_handler
-
-.balign	0x80
-	// SError @ 0x0580
-	mov     x0, #3
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	b       exc_handler
-
-.balign	0x80
-	// Exception from a lower EL and all lower ELs are AArch32
-	// synchronous @ 0x0600
-	mov     x0, #0
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	mrs     x5, sctlr_el1
-	b       exc_handler
-
-.balign  0x80
-	// IRQ @ 0x680
-	mov     x0, #1
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	b       exc_handler
-#	b	_interrupt_entry
-
-.balign  0x80
-	// FIQ @ 0x0700
-	mov     x0, #2
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	b       exc_handler
-
-.balign	0x80
-	// SError @ 0x0780
-	mov     x0, #3
-	mrs     x1, esr_el1
-	mrs     x2, elr_el1
-	mrs     x3, spsr_el1
-	mrs     x4, far_el1
-	b       exc_handler
-
-#endif

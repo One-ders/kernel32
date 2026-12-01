@@ -82,9 +82,9 @@
                                          (MT_NORMAL_NC_FLAGS     << (8 * MT_NORMAL_NC))     | \
                                          (MT_NORMAL_FLAGS        << (8 * MT_NORMAL)))
 
-#define MMU_FLAGS                       (MM_TYPE_BLOCK | (MT_NORMAL_NC << 2) | MM_ACCESS)
+#define MMU_FLAGS                       (MM_TYPE_BLOCK | (MT_NORMAL << 2) | MM_ACCESS)
 #define MMU_DEVICE_FLAGS                (MM_TYPE_BLOCK | (MT_DEVICE_nGnRnE << 2) | MM_ACCESS)
-#define MMU_PTE_FLAGS                   (MM_TYPE_PAGE | (MT_NORMAL_NC << 2) | MM_ACCESS | MM_ACCESS_PERMISSION)
+#define MMU_PTE_FLAGS                   (MM_TYPE_PAGE | (MT_NORMAL << 2) | MM_ACCESS | MM_ACCESS_PERMISSION)
 
 
 
@@ -92,13 +92,21 @@
 #define TCR_T1SZ                        ((64 - 48) << 16)
 #define TCR_TG0_4K                      (0 << 14)
 #define TCR_TG1_4K                      (2 << 30)
-#define TCR_VALUE                       (TCR_T0SZ | TCR_T1SZ | TCR_TG0_4K | TCR_TG1_4K)
+#define TCR_IPS_40BIT                   (2UL << 32)
+#define TCR_IRGN0_WBWA                  (1 << 8)
+#define TCR_ORGN0_WBWA                  (1 << 10)
+#define TCR_IRGN1_WBWA                  (1 << 24)
+#define TCR_ORGN1_WBWA                  (1 << 26)
+#define TCR_VALUE                       (TCR_T0SZ | TCR_T1SZ | TCR_TG0_4K | TCR_TG1_4K | \
+                                         TCR_IPS_40BIT | TCR_IRGN0_WBWA | TCR_ORGN0_WBWA | \
+                                         TCR_IRGN1_WBWA | TCR_ORGN1_WBWA)
+
 
 // ***************************************
 // SCTLR_EL1, System Control Register (EL1), Page 2025 of AArch64-Reference-Manual.
 // ***************************************
 
-#define SCTLR_RESERVED             (3 << 28) | (3 << 22) | (1 << 20) | (1 < < 11)
+#define SCTLR_RESERVED             ((3 << 28) | (3 << 22) | (1 << 20) | (1 << 11))
 #define SCTLR_EE_LITTLE_ENDIAN          (0 << 25)
 #define SCTLR_EOE_LITTLE_ENDIAN         (0 << 24)
 #define SCTLR_I_CACHE_DISABLED          (0 << 12)
