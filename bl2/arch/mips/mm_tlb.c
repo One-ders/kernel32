@@ -835,6 +835,70 @@ int free_asp_pages(struct address_space *asp) {
         return 0;
 }
 
+#define INGENIC_TLB_ENTRIES 1024
+
+void flush_tlb_asid(unsigned long asid) {
+	unsigned long flags;
+	unsigned int saved_entryhi;
+	unsigned int target_asid = (unsigned int)(asid & 0xffU);
+	unsigned int i;
+	unsigned long int cpu_flags;
+
+	cpu_flags=disable_interrupts();
+
+    /* Save active CP0_ENTRYHI (contains current ASID in bits [7:0]) */
+    asm volatile("mfc0 %0, $10" : "=r"(saved_entryhi));
+
+    for (i = 0; i < INGENIC_TLB_ENTRIES; i++) {
+        unsigned int hi, lo0, lo1;
+
+        asm volatile(
+            "mtc0 %0, $0\n\t"       /* CP0_INDEX = i */
+            "ehb\n\t"               /* Execution hazard barrier (use 3x nop on older XBurst1) */
+            "tlbr\n\t"              /* Read TLB entry i into EntryHi, EntryLo0, EntryLo1 */
+            "ehb\n\t"
+            : : "r"(i) : "memory"
+        );
+
+        asm volatile(
+            "mfc0 %0, $10\n\t"      /* CP0_ENTRYHI */
+            "mfc0 %1, $2\n\t"       /* CP0_ENTRYLO0 */
+            "mfc0 %2, $3\n\t"       /* CP0_ENTRYLO1 */
+            : "=r"(hi), "=r"(lo0), "=r"(lo1)
+        );
+
+        /* Skip global kernel mappings (G bit is bit 0 in both EntryLo0 and EntryLo1) */
+        if ((lo0 & 1U) && (lo1 & 1U)) {
+            continue;
+        }
+
+        /* Check if entry ASID matches target ASID */
+        if ((hi & 0xffU) == target_asid) {
+            /* Unique invalid KSEG0 VPN2 prevents TLB Shutdown */
+            unsigned int invalid_hi = 0x80000000U | (i << 13);
+
+            asm volatile(
+                "mtc0 %0, $10\n\t"      /* CP0_ENTRYHI = unique invalid KSEG0 VPN2 */
+                "mtc0 $zero, $2\n\t"    /* CP0_ENTRYLO0 = 0 (V=0, G=0) */
+                "mtc0 $zero, $3\n\t"    /* CP0_ENTRYLO1 = 0 (V=0, G=0) */
+                "ehb\n\t"
+                "tlbwi\n\t"             /* Write invalidated entry back to index i */
+                "ehb\n\t"
+                : : "r"(invalid_hi) : "memory"
+            );
+        }
+    }
+
+    /* Restore original CP0_ENTRYHI (active ASID) */
+    asm volatile(
+        "mtc0 %0, $10\n\t"
+        "ehb\n\t"
+        : : "r"(saved_entryhi) : "memory"
+    );
+
+	restore_cpu_flags(cpu_flags);
+}
+
 void handle_address_err_load(void *sp) {
 	io_setpolled(1);
 	sys_printf("address read error: at 0x%08x, address 0x%08x, sp=0x%08x, current=%s\n",

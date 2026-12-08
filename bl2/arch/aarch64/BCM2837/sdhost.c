@@ -161,6 +161,8 @@ struct userdata {
 	struct  host host;
 };
 
+static struct host host;
+
 #define MAX_USERS 1
 static struct userdata ud[MAX_USERS];
 
@@ -421,6 +423,7 @@ static void sdhost_transfer_block_pio(struct host *host, int is_read) {
 					sdhost->data=*(buf++);
 				}
 			}
+			words--;
 		}
 		if (hsts&SDHSTS_ERROR_MASK) {
 			break;
@@ -1014,6 +1017,11 @@ static void sdhost_request(struct host *host, struct host_req *hrq) {
 }
 
 static void sdhost_set_ios(struct host *host, struct ios_conf *ios_conf) {
+	if (ios_conf->clock == 0) {
+		sdhost->vdd = SDVDD_POWER_OFF;
+	} else {
+		sdhost->vdd = SDVDD_POWER_ON;
+	}
 	if ((!ios_conf->clock)||(ios_conf->clock!=host->clock)) {
 		ios_conf->actual_clock=
 			sdhost_set_clock(host,
@@ -1039,18 +1047,18 @@ static void sdhost_set_ios(struct host *host, struct ios_conf *ios_conf) {
 static void init_gpio() {
 
 	// gpio data0 to data3 --> pin 50-53
-	gpio_set_function(GPIO_DAT0, GPIO_PIN_ALT3);
-	gpio_set_function(GPIO_DAT1, GPIO_PIN_ALT3);
-	gpio_set_function(GPIO_DAT2, GPIO_PIN_ALT3);
-	gpio_set_function(GPIO_DAT3, GPIO_PIN_ALT3);
+	gpio_set_function(GPIO_DAT0, GPIO_PIN_ALT0);
+	gpio_set_function(GPIO_DAT1, GPIO_PIN_ALT0);
+	gpio_set_function(GPIO_DAT2, GPIO_PIN_ALT0);
+	gpio_set_function(GPIO_DAT3, GPIO_PIN_ALT0);
 	gpio_set_pull(GPIO_DAT0, GPPUD_PULL_UP);
 	gpio_set_pull(GPIO_DAT1, GPPUD_PULL_UP);
 	gpio_set_pull(GPIO_DAT2, GPPUD_PULL_UP);
 	gpio_set_pull(GPIO_DAT3, GPPUD_PULL_UP);
 
 	// clk & cmd pin 48 and 49
-	gpio_set_function(GPIO_CLK, GPIO_PIN_ALT3);
-	gpio_set_function(GPIO_CMD, GPIO_PIN_ALT3);
+	gpio_set_function(GPIO_CLK, GPIO_PIN_ALT0);
+	gpio_set_function(GPIO_CMD, GPIO_PIN_ALT0);
 
 	gpio_set_pull(GPIO_CLK, GPPUD_PULL_UP);
 	gpio_set_pull(GPIO_CMD, GPPUD_PULL_UP);
@@ -1063,6 +1071,7 @@ static struct device_handle *sdhost_open(void *driver_instance, DRV_CBH cb_handl
 	if (!ud) return 0;
 	ud->cb_handler=cb_handler;
 	ud->cb_data=dum;
+	ud->host=host;
 	return &ud->dh;
 }
 
@@ -1114,6 +1123,8 @@ static int sdhost_init(void *inst) {
 	if (!init_done) {
 		init_done=1;
 		init_gpio();
+		host.max_clk=250000000;
+		sdhost_reset_internal(&host);
 	}
 
 	return 0;

@@ -45,6 +45,9 @@
 char *itoa(unsigned int val, char *buf, int bz, int prepend_zero, int prepend_num);
 char *xtoa(unsigned int val, char *buf, int bz, int prepend_zero, int prepend_num);
 
+#define SPACE_AVAIL() ((ep-p)>0?(ep-p):0)
+#define MIN(a,b) ((a<b)?a:b)
+
 char *ts_format(unsigned int tics, char *buf, int bsize) {
 	unsigned int h=tics/TICSPERHOUR;
 	unsigned int min=(tics-(h*TICSPERHOUR))/TICSPERMIN;
@@ -58,10 +61,15 @@ char *ts_format(unsigned int tics, char *buf, int bsize) {
 int parse_fmt(const char *fmt, int *field_width, int *zero_fill) {
 	int i=0;
 	int val=0;
+	int ladj=0;
 	if ((*fmt)=='0') {
 		*zero_fill=1;
 		i++;
+	} else if ((*fmt)=='-') {
+		ladj=1;
+		i++;
 	}
+
 	if ((fmt[i]>='1')&&(fmt[i]<='9')) {
 		val=fmt[i]-'0';
 		i++;
@@ -71,7 +79,11 @@ int parse_fmt(const char *fmt, int *field_width, int *zero_fill) {
 			i++;
 		}
 	}
-	*field_width=val;
+	if (ladj) {
+		*field_width=-val;
+	} else {
+		*field_width=val;
+	}
 	if (i>3) while(1) {;}
 	if (i<0) while(1) {;}
 	return i;
@@ -83,7 +95,7 @@ int printf(const char *fmt, ...) {
 	int fd=0;
 	va_list ap;
 	char numericbuf[17];
-	
+
 	va_start(ap,fmt);
 	while(1) {
 		int c=fmt[i++];
@@ -136,7 +148,7 @@ int printf(const char *fmt, ...) {
 		} else {
 			io_write(fd,(char *)&c,1);
 		}
-		
+
 	}
 	va_end(ap);
 	return 0;
@@ -146,7 +158,7 @@ int dprintf(int fd, const char *fmt, ...) {
 	int i=0;
 	va_list ap;
 	char numericbuf[17];
-	
+
 	va_start(ap,fmt);
 	while(1) {
 		int c=fmt[i++];
@@ -199,7 +211,7 @@ int dprintf(int fd, const char *fmt, ...) {
 		} else {
 			io_write(fd,(char *)&c,1);
 		}
-		
+
 	}
 	va_end(ap);
 	return 0;
@@ -334,7 +346,10 @@ static int back_cursor(int fd) {
 #define STATE_C_MULTI  1
 #define STATE_C_ARROW  2
 
-static char history[80][8];
+#define HISTORY_SIZE_SHIFT 3            // History size is 'power of two'
+#define HISTORY_SIZE (1<<HISTORY_SIZE_SHIFT)
+#define CMD_LEN 80
+static char history[HISTORY_SIZE][CMD_LEN];
 static int h_ix;
 
 int readline_r(int fd, char *prompt, char *buf, int buf_size) {
@@ -342,6 +357,9 @@ int readline_r(int fd, char *prompt, char *buf, int buf_size) {
 	int bix_max=0;
 	int tmp_h_ix=h_ix;
 	int state=STATE_C_NORMAL;
+	char tmpbuf[CMD_LEN];
+	int tmp_cmdlen=0;
+	int tmp_cursor_pos=0;
 
 	dprintf(fd,prompt,strlen(prompt));
 
@@ -349,6 +367,7 @@ int readline_r(int fd, char *prompt, char *buf, int buf_size) {
 		int ch=0;
 		int rc=io_read(fd,(char *)&ch,1);
 		if (rc!=1) return rc;
+		if (ch>127) continue;
 		if (state==STATE_C_MULTI) goto handle_special;
 		if (state==STATE_C_ARROW) goto handle_arrow;
 		switch(ch) {
@@ -357,15 +376,19 @@ int readline_r(int fd, char *prompt, char *buf, int buf_size) {
 				char ochar=' ';
 				int i;
 				/* backspace */
+				if (tmp_h_ix!=h_ix) {
+					strcpy(tmpbuf,history[tmp_h_ix&(HISTORY_SIZE-1)]);
+					tmp_h_ix=h_ix;
+                                }
 				if (!bix)  break;
 				bix--;
 				bix_max--;
 				back_cursor(fd);
 				for(i=bix;i<bix_max;i++) {
-					buf[i]=buf[i+1];
-					io_write(fd,&buf[i],1);
+					tmpbuf[i]=tmpbuf[i+1];
+					io_write(fd,&tmpbuf[i],1);
 				}
-				buf[bix_max]=0;
+				tmpbuf[bix_max]=0;
 				io_write(fd,&ochar,1);
 				for (i=bix;i<bix_max;i++)
 					back_cursor(fd);
@@ -373,35 +396,63 @@ int readline_r(int fd, char *prompt, char *buf, int buf_size) {
 				break;
 			}
 			case 0xd:
-				buf[bix]=0;
+				 if (bix_max>bix) {
+					int i;
+					for(i=bix;i<bix_max;i++) {
+						forw_cursor(fd);
+					}
+					bix=bix_max;
+				}
+//				dprintf(fd,"enter: h_ix=%d, tmp_h_ix=%d\n",h_ix,tmp_h_ix);
+				if (h_ix!=tmp_h_ix) { // return on an unedited history entry
+					return bix;
+				}
+
+				tmpbuf[bix]=0;
 				if ((bix<80)&&(bix>0)&&
-					(h_ix==tmp_h_ix)) {
-					__builtin_strcpy(history[h_ix&7],buf);
-					history[h_ix&7][bix]=0;
+					(h_ix==tmp_h_ix)&&
+					__builtin_strcmp(tmpbuf,history[(h_ix-1)&(HISTORY_SIZE-1)])) {
+					__builtin_strcpy(history[h_ix&(HISTORY_SIZE-1)],tmpbuf);
+					history[h_ix&(HISTORY_SIZE-1)][bix]=0;
 					h_ix++;
 				}
+				strcpy(buf,tmpbuf);
 				return bix;
 			case 0x1b:  /* 1b */
 				state=STATE_C_MULTI;
 				break;
 			default: {
 				int ins=0;
+				if (tmp_h_ix!=h_ix) {
+					strcpy(tmpbuf,history[tmp_h_ix&(HISTORY_SIZE-1)]);
+					tmp_h_ix=h_ix;
+				}
+
 				if (bix<bix_max) {
-					__builtin_memmove(&buf[bix+1],
-								&buf[bix],
-								bix_max-bix);
+					__builtin_memmove(&tmpbuf[bix+1],
+							&tmpbuf[bix],
+							bix_max-bix);
 					bix_max++;
 					ins=1;
 				}
-				buf[bix++]=ch;
+				tmpbuf[bix++]=ch;
 				if (bix>=buf_size) {
-					buf[buf_size-1]=0;
-					return buf_size;
+					tmpbuf[buf_size-1]=0;
+					__builtin_strcpy(buf,tmpbuf);
+					return buf_size-1;
 				}
-				if (bix>bix_max) bix_max=bix;
+				if (bix>bix_max) {
+					bix_max=bix;
+					tmpbuf[bix_max]=0;
+				}
+
 				io_write(fd,(char *)&ch,1);
 				if (ins) {
-					io_write(fd,&buf[bix],bix_max-bix);
+					int i;
+					io_write(fd,&tmpbuf[bix],bix_max-bix);
+                                        for(i=0;i<bix_max-bix;i++) {
+                                                back_cursor(fd);
+                                        }
 				}
 			}
 		}
@@ -421,41 +472,62 @@ handle_special:
 handle_arrow:
 		switch(ch) {
 			case 0x41: {/* UP arrow */
+				char *hline_ptr;
 				char space=' ';
 				if ((tmp_h_ix>0) &&
-					((tmp_h_ix-1)>(h_ix-8))) {
+					((tmp_h_ix-1)>(h_ix-(HISTORY_SIZE)))) {
 					tmp_h_ix--;
-					while(bix) {
+
+					if (bix_max>bix) { // move cursor to one after the last char
+						int i;
+						for(i=bix;i<bix_max;i++) {
+							forw_cursor(fd);
+						}
+						bix=bix_max;
+					}
+					while(bix_max) { // erase the line
 						back_cursor(fd);
 						io_write(fd,&space,1);
 						back_cursor(fd);
-						bix--;
+						bix_max--;
 					}
-					__builtin_strcpy(buf,history[tmp_h_ix&0x7]);
-					bix=strlen(buf);
-					buf[bix]=0;
-					bix_max=bix;
-					io_write(fd,buf,bix);
-				}
+					__builtin_strcpy(buf,history[tmp_h_ix&(HISTORY_SIZE-1)]);
+                                        hline_ptr=history[tmp_h_ix&(HISTORY_SIZE-1)];
+                                        bix=strlen(hline_ptr);
+                                        bix_max=bix;
+                                        io_write(fd,hline_ptr,bix);
+                                }
 				state=STATE_C_NORMAL;
 				break;
 			}
 			case 0x42: {/* Down arrow */
+				char *hline_ptr;
 				char space=' ';
 				if (tmp_h_ix<h_ix) {
 					tmp_h_ix++;
-					while(bix) {
+					if (bix_max>bix) { // possition curson at the end of the line
+						int i;
+						for(i=bix;i<bix_max;i++) {
+							forw_cursor(fd);
+						}
+						bix=bix_max;
+					}
+					while(bix_max) {
 						back_cursor(fd);
 						io_write(fd,&space,1);
 						back_cursor(fd);
-						bix--;
+						bix_max--;
 					}
-					back_cursor(fd);
-					__builtin_strcpy(buf,history[tmp_h_ix&0x7]);
-					bix=strlen(buf);
-					buf[bix]=0;
-					bix_max=bix;
-					io_write(fd,buf,bix);
+					if (tmp_h_ix<h_ix) {
+						hline_ptr=history[tmp_h_ix&(HISTORY_SIZE-1)];
+						bix=strlen(hline_ptr);
+						bix_max=bix;
+						io_write(fd,hline_ptr,bix);
+					} else {
+						bix=strlen(tmpbuf);
+						bix_max=bix;
+						io_write(fd,tmpbuf,bix);
+					}
 				}
 
 				state=STATE_C_NORMAL;

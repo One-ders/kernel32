@@ -12,7 +12,7 @@ struct GPIO_DEV {
 #define GPIO_PIN_ALT5	0x2
 #define GPIO_PIN_MASK	0x7
 
-#define PIN_X(X,FNC)	(FNC<<(X*3))
+#define PIN_X(X,FNC)	((FNC)<<((X)*3))
 	// pin  0-9, 10-19, 20-29, 30-39, 40-49, 50-53
 	volatile unsigned int gpfsel[6];
 	unsigned int pad0;

@@ -14,6 +14,8 @@
 
 extern void switch_user_asp(struct address_space  *);
 extern void serial_puts(char *s);
+extern void sync_icache_range(unsigned long start, unsigned long end);
+extern void flush_tlb_asid(unsigned long asid);
 
 //extern unsigned long *curr_pgd;
 
@@ -74,7 +76,7 @@ void *sys_sbrk(struct task *t, long int incr) {
 }
 
 int sys_brk(struct task *t, void *nbrk) {
-        if (((unsigned long int)nbrk)<0x01000000) return -1;
+//        if (((unsigned long int)nbrk)<0x01000000) return -1;
 
         if (t->asp->brk>((unsigned long int)nbrk)) {
                 sys_printf("brk reduce: check for page free\n");
@@ -86,7 +88,7 @@ int sys_brk(struct task *t, void *nbrk) {
 
 int load_init(struct task *t,unsigned long int *entry_vaddr) {
 	unsigned long brk_save;
-	unsigned int brk=0;
+	unsigned long int brk=0;
 	struct address_space *asp_save;
 
 	struct elf_phdr phdr;
@@ -97,7 +99,7 @@ int load_init(struct task *t,unsigned long int *entry_vaddr) {
 		return -1;
 	}
 
-	t->asp->brk=0x1000000;
+	t->asp->brk=0x0;
 	t->asp->mmap_vaddr=USER_MMAP_BASE;
 	asp_save=current->asp;
 	current->asp=t->asp; 	/* repoint page table directory while loading */
@@ -133,20 +135,27 @@ int load_init(struct task *t,unsigned long int *entry_vaddr) {
 }
 
 int load_binary(char *path, unsigned long int *entry_vaddr) {
-	unsigned int brk=0;
 	struct elf_phdr phdr;
 	struct address_space *asp_save;
+	unsigned long int *t_pgd;
+	unsigned long int brk=0;
 
 	int rc=elf_get_first_phdr(path,&phdr,entry_vaddr);
 	if (rc<0) {
-		sys_printf("could not open %s\n", path);
 		return -1;
 	}
+	asp_save=get_page();
+	t_pgd=(unsigned long int *)get_page();
+	memset(t_pgd,0,P_SIZE);
 
-	current->asp->brk=0x1000000;
+	memcpy(asp_save,current->asp,sizeof(*asp_save));
+
+	current->asp->brk=0x0;
 	current->asp->mmap_vaddr=USER_MMAP_BASE;
+	current->asp->pgd=t_pgd;
 
-//	switch_user_asp(t->asp);
+	switch_user_asp(current->asp);
+	flush_tlb_asid(current->asp->id); // we are reusing asid from fork
 
 	while(1) {
 		if (brk<phdr.p64.p_vaddr+phdr.p64.p_memsz) {
@@ -154,9 +163,21 @@ int load_binary(char *path, unsigned long int *entry_vaddr) {
 			sys_brk(current,(void *)brk);
 		}
 		if (phdr.p64.p_memsz) {
-			sys_lseek(phdr.fd,phdr.p64.p_offset,SEEK_SET);
+			int rc;
+			rc=sys_lseek(phdr.fd,phdr.p64.p_offset,SEEK_SET);
+			if (rc!=phdr.p64.p_offset) {
+				sys_printf("load_binary: lseek failed: rc=%d\n",
+					rc);
+				goto failed;
+			}
 			DEBUGP(DSYS_LOAD,DLEV_INFO, "load: at %x size %x\n", phdr.p64.p_vaddr, phdr.p64.p_memsz);
-			sys_read(phdr.fd,(void *)phdr.p64.p_vaddr,phdr.p64.p_filesz);
+	 		rc=sys_read(phdr.fd,(void *)phdr.p64.p_vaddr,phdr.p64.p_filesz);
+			if (rc!=phdr.p64.p_filesz) {
+				sys_printf("load_binary: read bin failed: rc=%d, wanted=%d\n",
+						rc,  phdr.p64.p_filesz);
+				goto failed;
+			}
+			sync_icache_range(phdr.p64.p_vaddr,phdr.p64.p_vaddr+phdr.p64.p_filesz);
 		}
 		if (phdr.p64.p_memsz-phdr.p64.p_filesz) {
 			DEBUGP(DSYS_LOAD,DLEV_INFO, "zero out %d bytes at %x\n",
@@ -171,7 +192,19 @@ int load_binary(char *path, unsigned long int *entry_vaddr) {
 
 	elf_close(&phdr);
 
+	free_asp_pages(asp_save);
+	put_page(asp_save->pgd);
+	put_page(asp_save);
+
 	return 0;
+
+failed:
+	free_asp_pages(current->asp);
+	flush_tlb_asid(current->asp->id);
+	memcpy(current->asp,asp_save,sizeof(*current->asp));
+	switch_user_asp(current->asp);
+	return -1;
+
 }
 
 void board_reboot(void) {

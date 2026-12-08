@@ -55,6 +55,7 @@
 #define CFG_NAND_BLOCK_SIZE     (256 << 10)
 #define CFG_ROOT_FS_DEV		"ramnand0"
 
+#if 0
 /* Macros defined by LED drv.
  * User leds */
 #define USER_LEDS	4
@@ -64,6 +65,7 @@
 #define LED_GREEN	2
 #define LED_RED		4
 #define LED_BLUE	8
+#endif
 
 
 #if 0

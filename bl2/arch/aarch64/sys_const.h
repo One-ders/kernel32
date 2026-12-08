@@ -51,10 +51,10 @@
 #define PT_UXN          (1UL << 54)          /* Unprivileged (EL0) Execute Never */
 
 /* Convenience combinations for user segments */
-#define USER_PAGE_RW    (PT_PAGE | PT_AF | PT_SH_INNER | PT_ATTR_NORMAL | PT_AP_RW_EL0 | PT_PXN | PT_UXN)
+#define USER_PAGE_RW    (PT_PAGE | PT_AF | PT_SH_INNER | PT_ATTR_NORMAL | PT_AP_RW_EL0 | PT_PXN | PT_UXN | PT_NG)
 #define USER_PAGE_RWX    (PT_PAGE | PT_AF | PT_ATTR_NORMAL | PT_AP_RW_EL0 | PT_PXN | PT_NG)
-#define USER_PAGE_RX    (PT_PAGE | PT_AF | PT_SH_INNER | PT_ATTR_NORMAL | PT_AP_RO_EL0 | PT_PXN)
-#define USER_PAGE_RO    (PT_PAGE | PT_AF | PT_SH_INNER | PT_ATTR_NORMAL | PT_AP_RO_EL0 | PT_PXN | PT_UXN)
+#define USER_PAGE_RX    (PT_PAGE | PT_AF | PT_SH_INNER | PT_ATTR_NORMAL | PT_AP_RO_EL0 | PT_PXN | PT_NG)
+#define USER_PAGE_RO    (PT_PAGE | PT_AF | PT_SH_INNER | PT_ATTR_NORMAL | PT_AP_RO_EL0 | PT_PXN | PT_UXN | PT_NG)
 
 
 #define MM_TYPE_PAGE_TABLE              0x3

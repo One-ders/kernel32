@@ -67,6 +67,7 @@ static char toNum(int state) {
                 case TASK_STATE_READY: return 'w';
                 case TASK_STATE_TIMER: return 't';
                 case TASK_STATE_IO: return 'b';
+		case TASK_STATE_DEAD: return 'z';
                 default: return '?';
         }
 }
@@ -571,8 +572,13 @@ static int loadnrun_fnc(int argc, char **argv, struct Env *env) {
 		}
 	} else {
 		char *newenviron[] = { NULL };
-		execve(argv[0], &argv[0], newenviron);
-		dprintf(env->io_fd, "return after execve... Errrir\n");
+		int rc;
+		rc=execve(argv[0], &argv[0], newenviron);
+		if (rc<0) {
+			dprintf(env->io_fd, "execve failed with rc %d\n", rc);
+		} else {
+			dprintf(env->io_fd, "return after execve... Errrir\n");
+		}
 		exit(0);
 	}
 	return 0;

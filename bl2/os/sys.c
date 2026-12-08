@@ -95,7 +95,11 @@ int allocate_as_id() {
 	return as_id;
 }
 
+extern void flush_tlb_asid(unsigned long asid);
+
 void dealloc_as_id(int id)  {
+
+	flush_tlb_asid(id);
 	bitmap_dealloc(as_bp,id-1);
 }
 
@@ -1287,6 +1291,7 @@ static int set_debug_level(unsigned long int *svc_sp) {
 /* Linux syscall emulation, for musl */
 
 int arch_lnx_newfstatat(unsigned long int *svc_sp);
+int arch_lnx_fstat(unsigned long int *svc_sp);
 
 extern struct driver yaffsfs_drv;
 
@@ -1295,8 +1300,13 @@ struct yaffsfs_Handle {
 	short int useCount;
 };
 
-static int ufd2yaffs(int ufd) {
+int ufd2yaffs(int ufd) {
 	struct driver *driver=current->asp->fd_tab[ufd].driver;
+	if (driver!=&yaffsfs_drv) {
+		sys_printf("ufd2yaffs: not a yaffsfd fd=%d from %lx\n", ufd,
+				__builtin_return_address(0));
+		return -1;
+	}
 	struct device_handle *dh=current->asp->fd_tab[ufd].dev_handle;
 	struct yaffsfs_Handle *yf=(struct yaffsfs_Handle *)dh;
 
@@ -1311,7 +1321,7 @@ static int lnx_open(unsigned long int *svc_sp) {
 
 	fd=sys_open(path,flags,mode);
 	if (fd<0) {
-		set_svc_ret(svc_sp, -yaffsfs_GetLastError());
+		set_svc_ret(svc_sp, yaffsfs_GetLastError());
 		set_svc_lret(svc_sp,-1);
 	} else {
 		void *dh=yaffsfs_HandleToPointer(fd);
@@ -1332,7 +1342,7 @@ static int lnx_read(unsigned long int *svc_sp) {
 	}
 
 	if (rc<0) {
-		set_svc_ret(svc_sp, -yaffsfs_GetLastError());
+		set_svc_ret(svc_sp, yaffsfs_GetLastError());
 		set_svc_lret(svc_sp,-1);
 	} else {
 		set_svc_ret(svc_sp,rc);
@@ -1352,7 +1362,7 @@ static int lnx_close(unsigned long int *svc_sp) {
 
 int lnx_execve(unsigned long int *svc_sp) {
 	char *path=(char *)get_svc_arg(svc_sp,0);
-	char npath[strlen(path + 1)];
+	char npath[strlen(path) + 1];
 	char **argv=(char **)get_svc_arg(svc_sp,1);
 	char **envp=(char **)get_svc_arg(svc_sp,2);
 	/* args */
@@ -1380,10 +1390,11 @@ int lnx_execve(unsigned long int *svc_sp) {
 	copy_env(nenvp,envp,env_storage,nr_envs);
 	nenvp[nr_envs]=0;
 
-	// forget all about this process
-	free_asp_pages(asp);
 	if (load_binary(npath,&entry_vaddr)<0) {
-		sys_printf("must kill self\n");
+		DEBUGP(DSYS_SCHED,DLEV_INFO,"Failed to load binary for exec: %s\n", current->name);
+		set_svc_ret(svc_sp,-1);
+		set_svc_lret(svc_sp,-1);
+		return 0;
 	}
 
 	setup_return_stack(current, (void *)(((unsigned long int)svc_sp)+S_FRAME_SIZE), entry_vaddr, 0, nargv, nenvp);
@@ -1393,18 +1404,18 @@ int lnx_execve(unsigned long int *svc_sp) {
 
 static int lnx_brk(unsigned long int *svc_sp) {
 	unsigned long int nbrk=(unsigned long int)get_svc_arg(svc_sp,0);
-	unsigned long int ret=0;
+
 	if (!nbrk) {
-		ret=(unsigned long int)sys_sbrk(current,0);
-		set_svc_ret(svc_sp,ret);
+
+		set_svc_ret(svc_sp,current->asp->brk);
 		set_svc_lret(svc_sp,0);
 	} else {
 		int rc=sys_brk(current,(void *)nbrk);
 		if (!rc) {
-			set_svc_ret(svc_sp,nbrk);
+			set_svc_ret(svc_sp,current->asp->brk);
 			set_svc_lret(svc_sp,0);
 		} else {
-			set_svc_ret(svc_sp,rc);
+			set_svc_ret(svc_sp,current->asp->brk);
 			set_svc_lret(svc_sp,rc);
 		}
 	}
@@ -1533,7 +1544,7 @@ static int lnx_stat(unsigned long int *svc_sp) {
 
 	rc=sys_stat(path,stbuf);
 	if (rc<0) {
-		set_svc_ret(svc_sp, -yaffsfs_GetLastError());
+		set_svc_ret(svc_sp, yaffsfs_GetLastError());
 		set_svc_lret(svc_sp,-1);
 	} else {
 		set_svc_ret(svc_sp,rc);
@@ -1549,7 +1560,7 @@ static int lnx_lstat(unsigned long int *svc_sp) {
 
 	rc=sys_lstat(path,stbuf);
 	if (rc<0) {
-		set_svc_ret(svc_sp, -yaffsfs_GetLastError());
+		set_svc_ret(svc_sp, yaffsfs_GetLastError());
 		set_svc_lret(svc_sp,-1);
 	} else {
 		set_svc_ret(svc_sp,rc);
@@ -1557,6 +1568,40 @@ static int lnx_lstat(unsigned long int *svc_sp) {
 	}
 	return 0;
 }
+
+static int lnx_fstat(unsigned long int *svc_sp) {
+	int fd=(int)get_svc_arg(svc_sp,0);
+	struct stat *stbuf=(struct stat *)get_svc_arg(svc_sp,1);
+	int rc;
+
+	rc=sys_fstat(ufd2yaffs(fd),stbuf);
+	if (rc<0) {
+		set_svc_ret(svc_sp, yaffsfs_GetLastError());
+		set_svc_lret(svc_sp,-1);
+	} else {
+		set_svc_ret(svc_sp,rc);
+		set_svc_lret(svc_sp,0);
+	}
+	return 0;
+}
+
+static int lnx_fstat64(unsigned long int *svc_sp) {
+	int fd=(int)get_svc_arg(svc_sp,0);
+	struct stat *stbuf=(struct stat *)get_svc_arg(svc_sp,1);
+	int rc;
+
+	rc=sys_fstat(ufd2yaffs(fd),stbuf);
+	if (rc<0) {
+		set_svc_ret(svc_sp, yaffsfs_GetLastError());
+		set_svc_lret(svc_sp,-1);
+	} else {
+		set_svc_ret(svc_sp,rc);
+		set_svc_lret(svc_sp,0);
+	}
+	return 0;
+}
+
+
 
 
 static int lnx_dirent64(unsigned long int *svc_sp) {
@@ -1590,7 +1635,7 @@ static int lnx_openat(unsigned long int *svc_sp) {
 	if (dirfd == -100) {
 		rc=sys_open(path,flags,mode);
 		if (rc<0) {
-			set_svc_ret(svc_sp, -yaffsfs_GetLastError());
+			set_svc_ret(svc_sp, yaffsfs_GetLastError());
 			set_svc_lret(svc_sp,-1);
 		} else {
 			void *dh=yaffsfs_HandleToPointer(rc);
@@ -1790,6 +1835,14 @@ void *handle_syscall(unsigned long int *svc_sp, unsigned long int ereg) {
 			}
 			case LNX_LSTAT64: { // Linux lstat
 				lnx_lstat(svc_sp);
+				return 0;
+			}
+			case LNX_FSTAT: { // Linux fstat
+				arch_lnx_fstat(svc_sp);
+				return 0;
+			}
+			case LNX_FSTAT64: { // Linux fstat
+				arch_lnx_fstat(svc_sp);
 				return 0;
 			}
 			case LNX_NEWFSTATAT: { // Linux fstatat

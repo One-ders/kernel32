@@ -40,6 +40,7 @@ uroot.img: usr.bin
 	cp obj/usr/sys_cmd/sys_cmd uroot/init
 	cp obj/usr/ls/ls uroot/ls
 	cp obj/usr/fb/fb uroot/fb
+	cp obj/usr/load_wifi/load_wifi uroot/load_wifi
 	cp -r $(TOP)/usr/files/* uroot/.
 	mkyaffs2image 1 uroot raw_rootf.img
 	python3 -c "import sys; sys.stdout.buffer.write(b'\xff' * 4325376)" > rootf.img
@@ -135,7 +136,7 @@ $(OBJ)/arch/aarch64/BCM2837: $(TOP)/arch/aarch64/BCM2837
 
 #$(OBJ)/usr/libc $(OBJ)/usr/syslib $(OBJ)/usr/sys_cmd/sys_cmd $(OBJ)/usr/ls $(OBJ)/usr/fb
 
-usr.bin: $(OBJ)/usr/libc $(OBJ)/usr/syslib $(OBJ)/usr/sys_cmd/sys_cmd $(OBJ)/usr/ls $(OBJ)/usr/fb
+usr.bin: $(OBJ)/usr/libc $(OBJ)/usr/syslib $(OBJ)/usr/sys_cmd/sys_cmd $(OBJ)/usr/ls $(OBJ)/usr/fb $(OBJ)/usr/load_wifi
 
 $(OBJ)/usr/libc: $(TOP)/usr/libc
 	mkdir -p $@
@@ -166,6 +167,12 @@ $(OBJ)/usr/fb: $(TOP)/usr/fb
 	mkdir -p $@
 	lndir $< $@
 	CFLAGS="$(CFLAGS_USR)" LDFLAGS="$(LDFLAGS_USR)" LDLIBS="$(LDLIBS_USR)" TOP=$(TOP) OBJ=$(OBJ) $(MAKE) -C $<
+
+$(OBJ)/usr/load_wifi: $(TOP)/usr/load_wifi
+	mkdir -p $@
+	lndir $< $@
+	CFLAGS="$(CFLAGS_USR)" LDFLAGS="$(LDFLAGS_USR)" LDLIBS="$(LDLIBS_USR)" TOP=$(TOP) OBJ=$(OBJ) $(MAKE) -C $<
+
 
 
 #$(OBJ)/usr/lib/arm/syscall_lib.o: $(TOP)/usr/lib

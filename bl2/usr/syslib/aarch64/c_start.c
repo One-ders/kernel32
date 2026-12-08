@@ -21,7 +21,7 @@ void c_start(int argc, char **argv) {
 #else
 	sbrk(size);
 	memset(&__bss_start__,0,size);
-#ifdef __arch64__
+#ifdef __aarch64__
 	setvbuf(stdout, stdout_buf, _IOLBF, sizeof(stdout_buf));
 #endif
 	main(argc,argv);

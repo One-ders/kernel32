@@ -4,6 +4,7 @@
 
 extern void serial_puts(const char *);
 void do_switch(void);
+//extern void flush_tlb_asid(unsigned long asid);
 
 volatile unsigned int irq_lev=0;
 volatile unsigned int long switch_flag=0;
@@ -57,6 +58,7 @@ struct task *create_user_context(void) {
 	}
 //      set_asid(asp->id);
         asp->pgd=t_pgd;
+//	flush_tlb_asid(asp->id); // dont flush here, flush at return of asid
         return t;
 }
 

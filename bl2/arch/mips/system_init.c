@@ -128,7 +128,6 @@ int load_binary(char *path, unsigned long int *entry_vaddr) {
 
 	int rc=elf_get_first_phdr(path,&phdr,entry_vaddr);
 	if (rc<0) {
-		sys_printf("could not open %s\n", path);
 		return -1;
 	}
 

@@ -676,7 +676,9 @@ void init_io(void) {
 #include "yaffsfs.h"
 
 int sys_open(const char *pathname, int flags, unsigned int mode) {
-	int rc=yaffs_open(pathname,flags,mode);
+	int rc;
+	if (!pathname) return -1;
+	rc=yaffs_open(pathname,flags,mode);
 	return rc;
 }
 
@@ -727,6 +729,29 @@ int sys_lstat(char *path, struct stat *stbuf) {
 
 	return rc;
 }
+
+int sys_fstat(int fd, struct stat *stbuf) {
+	struct yaffs_stat ystbuf;
+	int rc=yaffs_fstat(fd,&ystbuf);
+
+	if (rc<0) {
+		return rc;
+	}
+
+	stbuf->st_dev	= ystbuf.st_dev;
+	stbuf->st_ino	= ystbuf.st_ino;
+	stbuf->st_mode	= ystbuf.st_mode;
+	stbuf->st_nlink	= ystbuf.st_nlink;
+	stbuf->st_uid	= ystbuf.st_uid;
+	stbuf->st_gid	= ystbuf.st_gid;
+	stbuf->st_rdev	= ystbuf.st_rdev;
+	stbuf->st_size	= ystbuf.st_size;
+	stbuf->st_blksize=ystbuf.st_blksize;
+	stbuf->st_blocks= ystbuf.st_blocks;
+
+	return rc;
+}
+
 
 
 int sys_fcntl(int fd, int cmd, unsigned long arg1, unsigned long arg2) {

@@ -2,7 +2,7 @@
 
 USR_LIB=$(OBJ)/usr/syslib
 
-OFILES:=c_start.o sys_env.o usr_io.o errno.o
+OFILES:=c_start.o mem.o sys_env.o usr_io.o errno.o
 
 OBJECTS:=$(addprefix $(USR_LIB)/,$(OFILES))
 

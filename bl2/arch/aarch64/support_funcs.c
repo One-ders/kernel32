@@ -13,6 +13,7 @@
 //#include <system_params.h>
 extern int map_page(unsigned long *pgd, unsigned long vaddr, unsigned long phys_addr, unsigned long flags);
 extern void switch_user_asp(struct address_space  *);
+extern int ufd2yaffs(int ufd);
 
 static int lnx_sys_map(unsigned int lnx_scall) {
 
@@ -162,7 +163,7 @@ int arch_lnx_newfstatat(unsigned long int *svc_sp) {
 	memset(&stbuf,0,sizeof(stbuf));
 	rc=sys_lstat(path,&stbuf);
 	if (rc<0) {
-		set_svc_ret(svc_sp, -yaffsfs_GetLastError());
+		set_svc_ret(svc_sp, yaffsfs_GetLastError());
 		set_svc_lret(svc_sp,-1);
 	} else {
 		user_stbuf->st_dev       = stbuf.st_dev;
@@ -185,8 +186,37 @@ int arch_lnx_newfstatat(unsigned long int *svc_sp) {
 	return 0;
 }
 
+int arch_lnx_fstat(unsigned long int *svc_sp) {
+	int fd=(int)get_svc_arg(svc_sp,0);
+        struct aarch64_stat *user_stbuf=(struct aarch64_stat *)get_svc_arg(svc_sp,1);
+        struct stat stbuf;
+        int rc;
 
+	memset(&stbuf,0,sizeof(stbuf));
+	rc=sys_fstat(ufd2yaffs(fd),&stbuf);
+	if (rc<0) {
+		set_svc_ret(svc_sp, yaffsfs_GetLastError());
+		set_svc_lret(svc_sp,-1);
+	} else {
+		user_stbuf->st_dev       = stbuf.st_dev;
+		user_stbuf->st_ino       = stbuf.st_ino;
+		user_stbuf->st_mode      = stbuf.st_mode;
+		user_stbuf->st_nlink     = stbuf.st_nlink;
+		user_stbuf->st_uid       = stbuf.st_uid;
+		user_stbuf->st_gid       = stbuf.st_gid;
+		user_stbuf->st_rdev      = stbuf.st_rdev;
+		user_stbuf->st_size      = stbuf.st_size;
+		user_stbuf->st_blksize   = stbuf.st_blksize;
+		user_stbuf->st_blocks    = stbuf.st_blocks;
+		user_stbuf->st_atime_sec = stbuf.st_atim.tv_sec;
+		user_stbuf->st_mtime_sec = stbuf.st_mtim.tv_sec;
+		user_stbuf->st_ctime_sec = stbuf.st_ctim.tv_sec;
 
+		set_svc_ret(svc_sp,rc);
+		set_svc_lret(svc_sp,0);
+	}
+	return 0;
+}
 
 int array_size(char **argv) {
         int i=0;
@@ -376,11 +406,26 @@ void handle_trap(void *sp, unsigned long esr, unsigned long elr, unsigned long s
 			while (1);
 		}
 
-		default:
+		default: {
+			unsigned long elr, far, sp0, lr;
 			io_setpolled(1);
-			sys_printf("unhandle trap ec=%x\n", ec);
+			asm volatile("mrs %0, elr_el1" : "=r"(elr));
+			asm volatile("mrs %0, far_el1" : "=r"(far));
+			asm volatile("mrs %0, sp_el0"  : "=r"(sp0));
+
+struct trap_frame *tf = (struct trap_frame *)sp;
+sys_printf("unhandled trap ec=%x\n", ec);
+sys_printf("EL0 Instr Abort: esr=0x%08lx elr=0x%016lx far=0x%016lx sp_el0=0x%016lx fp=0x%016lx lr=0x%016lx\n",
+           esr, tf->elr_el1, far, tf->sp_el0, tf->regs[29], tf->regs[30]);
+
+			unsigned long *ustk = (unsigned long *)tf->sp_el0;
+			for (int i = 0; i < 16; i++) {
+			    sys_printf("  ustk[%02d] (0x%lx): 0x%016lx\n", i, (unsigned long)&ustk[i], ustk[i]);
+			}
+
 			while(1);
 			break;
+		}
 	}
 }
 

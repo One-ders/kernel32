@@ -203,6 +203,7 @@ struct stat;
 int sys_open(const char *path, int flags, unsigned int mode);
 int sys_stat(char *path, struct stat *);
 int sys_lstat(char *path, struct stat *);
+int sys_fstat(int fd, struct stat *);
 int sys_fcntl(int fd, int cmd, unsigned long int p1, unsigned long int p2);
 int sys_close(int fd);
 int sys_read(int fd, void *buf, unsigned long int count);

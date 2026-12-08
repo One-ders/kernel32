@@ -154,7 +154,7 @@ void *get_pages(unsigned int order) {
 		free_page_map[last_slot]&=~(1UL<<i);
 	}
 
-//		sys_printf("GET %d conseq pages %x (%x)\n",(1<<order),(void *)(VA_START + (start_slot*64*4096)) , __builtin_return_address(0));
+//	sys_printf("GET %d conseq pages %x (%x)\n",(1<<order),(void *)(VA_START + (start_slot*64*4096)) , __builtin_return_address(0));
 	return (void *)(VA_START + (start_slot*64*4096));
 }
 
@@ -293,8 +293,8 @@ void switch_user_asp(struct address_space *asp) {
 	);
 }
 
-static inline void flush_tlb_asid(unsigned long asid) {
-    unsigned long int val = asid << 48;
+void flush_tlb_asid(unsigned long asid) {
+    unsigned long int val = (asid&0xffUL) << 48;
     asm volatile(
         "dsb ishst\n\t"      // Ensure all page table writes (zeroing PGD) are visible
         "tlbi aside1, %0\n\t"// Invalidate all EL1/EL0 TLB entries matching this ASID on this core
@@ -303,6 +303,19 @@ static inline void flush_tlb_asid(unsigned long asid) {
         : : "r"(val) : "memory"
     );
 }
+
+void sync_icache_range(unsigned long start, unsigned long end) {
+	unsigned long addr;
+	for (addr = start & ~63UL; addr < end; addr += 64) {
+		asm volatile("dc cvau, %0" :: "r"(addr) : "memory");
+	}
+	asm volatile("dsb ish" ::: "memory");
+	for (addr = start & ~63UL; addr < end; addr += 64) {
+		asm volatile("ic ivau, %0" :: "r"(addr) : "memory");
+	}
+	asm volatile("dsb ish\n\tisb" ::: "memory");
+}
+
 
 int free_asp_pages(struct address_space *asp) {
 	unsigned long int *pgd = asp->pgd;
@@ -345,6 +358,9 @@ int free_asp_pages(struct address_space *asp) {
 //					sys_printf("put page  [%x:%x:%x:%x] VA 0x%lx -> PA 0x%lx (flags 0x%lx)\n",
 //						pgd_ix, pud_ix, pmd_ix, pte_ix, va, pa, flags);
 					if (pa < GPU_MEM_BASE) {
+						/* NOTE: put_page() expects a kernel virtual address (kv), just like pud/pmd/pte above.
+						 * Currently passing pa works because VIRT2PAGE() masks out VA_START,
+						 * but should be cleaned up to pass (void *)(VA_START + pa). */
 						put_page((void *)pa);
 					}
 				}
@@ -358,8 +374,6 @@ int free_asp_pages(struct address_space *asp) {
 		put_page(pud);
 		pgd[pgd_ix]=0;
 	}
-
-	flush_tlb_asid(asp->id);
 
         return 0;
 }

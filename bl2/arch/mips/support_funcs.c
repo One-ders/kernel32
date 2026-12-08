@@ -5,6 +5,7 @@
 
 #include "syscall.h.in"   // musl linux syscalls
 
+extern int ufd2yaffs(int ufd);
 extern unsigned long int *curr_pgd;
 
 
@@ -278,6 +279,21 @@ int arch_lnx_newfstatat(unsigned long int *svc_sp) {
         return 0;
 }
 
+int arch_lnx_fstat(unsigned long int *svc_sp) {
+	int fd=(int)get_svc_arg(svc_sp,0);
+	struct stat *stbuf=(struct stat *)get_svc_arg(svc_sp,1);
+	int rc;
+
+	rc=sys_fstat(ufd2yaffs(fd),stbuf);
+        if (rc<0) {
+                set_svc_ret(svc_sp, yaffsfs_GetLastError());
+                set_svc_lret(svc_sp,-1);
+        } else {
+                set_svc_ret(svc_sp,rc);
+                set_svc_lret(svc_sp,0);
+        }
+        return 0;
+}
 
 int array_size(char **argv) {
 	int i=0;
