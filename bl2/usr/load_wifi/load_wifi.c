@@ -57,6 +57,13 @@ int cleanup_data(char *indata, char *outdata, int indata_size) {
 	return ox;
 }
 
+static char *format_macstr(unsigned char *macaddr, char *buf) {
+	sprintf(buf,"%02x:%02x:%02x:%02x:%02x:%02x",
+		macaddr[0],macaddr[1],macaddr[2],
+		macaddr[3],macaddr[4],macaddr[5]);
+	return buf;
+}
+
 int main(int argc, char **argv) {
 	char	*path;
 	int	fd1,fd2,fd3;
@@ -70,6 +77,7 @@ int main(int argc, char **argv) {
 	int	len;
 	int	i;
 	int	words;
+	unsigned char mac_addr[6];
 
 	if (argc!=3) {
 		fprintf(stderr,"load_wifi needs 2 arguments, bin file and nvram file\n");
@@ -136,10 +144,11 @@ int main(int argc, char **argv) {
 	}
 	free(dataptr);
 
+	/* send up nvram data */
 	len=((nvram_file_sz+3)&(~3U))+4;
-	dataptr=malloc(len);
-	cleandataptr=malloc(len);
-	memset(dataptr,0,len);
+        dataptr=malloc(len);
+        cleandataptr=malloc(len);
+        memset(dataptr,0,len);
 	memset(cleandataptr,0,len);
 	rc=read(fd2,dataptr,nvram_file_sz);
 	if (rc!=nvram_file_sz) {
@@ -173,6 +182,14 @@ int main(int argc, char **argv) {
 
 	fprintf(stderr,"All files opened, sizeof bin_file %d bytes, size of nvram_file %d bytes\n",
 					bin_file_sz, nvram_file_sz);
+
+	rc = io_control(fd3, WIFI_IOCTL_GET_MAC, mac_addr, sizeof(mac_addr));
+	if (rc==0) {
+		char buf[24];
+		printf("mac addr is: %s\n", format_macstr(mac_addr,buf));
+	} else {
+		fprintf(stderr, "failed to get mac address\n");
+	}
 
 	return 0;
 }

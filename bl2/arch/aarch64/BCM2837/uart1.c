@@ -386,15 +386,6 @@ static int uart_init(void *instance) {
 	ud->regs->mu_cntl_reg=(AUX_MU_CNTL_REG_RX_ENA|AUX_MU_CNTL_REG_TX_ENA);
 	install_irq_handler(AUX,uart_irq_handler,ud);
 	ud->regs->mu_ier_reg=AUX_MU_IER_REG_RX_IRQ_ENABLE|AUX_MU_IER_REG_TX_IRQ_ENABLE;
-
-#if 0
-	ud->regs->ufcr=0;
-
-	ud->regs->ufcr=UART_FCR_FME|UART_FCR_RFRT|UART_FCR_TFRT;
-	install_irq_handler(UART0_IRQ, uart_irq_handler, ud);
-	ud->regs->ufcr=UART_FCR_FME|UART_FCR_RFRT|UART_FCR_TFRT|UART_FCR_UME;
-
-#endif
 	return 0;
 }
 

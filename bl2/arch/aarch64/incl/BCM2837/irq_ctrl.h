@@ -16,6 +16,7 @@
 #define SPI			0x36
 #define PCM			0x37
 #define UART			0x39
+#define EMMC			0x3E
 
 struct IRQ_CTRL {
 	volatile unsigned int pending_basic;

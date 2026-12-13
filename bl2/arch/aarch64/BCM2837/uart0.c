@@ -392,14 +392,6 @@ static int uart_init(void *instance) {
 	ud->regs->icr=ICR_OEIC|ICR_BEIC|ICR_PEIC|ICR_FEIC|ICR_RTIC|ICR_TXIC|
 			ICR_RXIC|ICR_CTSMIC;
 
-#if 0
-	ud->regs->ufcr=0;
-
-	ud->regs->ufcr=UART_FCR_FME|UART_FCR_RFRT|UART_FCR_TFRT;
-	install_irq_handler(UART0_IRQ, uart_irq_handler, ud);
-	ud->regs->ufcr=UART_FCR_FME|UART_FCR_RFRT|UART_FCR_TFRT|UART_FCR_UME;
-
-#endif
 	return 0;
 }
 
